@@ -1,0 +1,561 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Rekenles Reflectie</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700&display=swap" rel="stylesheet">
+  <style>
+    body {
+      font-family: 'Poppins', sans-serif;
+    }
+  </style>
+</head>
+<body class="bg-gray-100">
+  <div id="root"></div>
+
+  <script type="module">
+    // External imports
+    import React, { useState, useEffect, useRef, useCallback } from 'https://esm.sh/react@^19.2.3';
+    import ReactDOM from 'https://esm.sh/react-dom@^19.2.3/client';
+    import { GoogleGenAI } from 'https://esm.sh/@google/genai@^1.34.0';
+
+    // --- START: Merged file: types.ts ---
+    const Sender = {
+      User: 'user',
+      Bot: 'bot',
+    };
+
+    const ReflectionStage = {
+      FeedUp: 'feedup',
+      Feedback: 'feedback',
+      FeedForward: 'feedforward',
+      Done: 'done',
+    };
+    // --- END: Merged file: types.ts ---
+
+
+    // --- START: Merged file: constants.ts ---
+    const QUESTIONS = {
+      [ReflectionStage.FeedUp]: [
+        "Welke aanpak of welk plan had je in gedachten om het lesdoel te bereiken?",
+      ],
+      [ReflectionStage.Feedback]: [
+        "Hoe ging het met je plan? Wat ging er goed en wat vond je juist lastig?",
+        "Hoe heb je geprobeerd om het lastige stukje op te lossen?",
+      ],
+      [ReflectionStage.FeedForward]: [
+        "Wat neem je mee voor de volgende keer? Wat ga je anders of juist hetzelfde doen?",
+        "Wat heb je nog nodig om hier nog beter in te worden? (bijvoorbeeld hulp, meer oefening, of een andere uitleg)",
+      ],
+      [ReflectionStage.Done]: [],
+    };
+
+    const FOLLOW_UP_QUESTIONS = [
+        "Bedankt voor je eerlijke antwoord. Kun je vertellen waarom dat niet zo goed ging of wat je moeilijk vond?",
+        "Oké, dat is duidelijke feedback. Kun je me meer vertellen over wat er precies lastig was?",
+        "Dank je voor het delen. Wat maakte dat je dat gevoel kreeg?",
+        "Interessant. Kun je een voorbeeld geven van wat er misging?",
+    ];
+
+    const NEGATIVE_KEYWORDS = ["niet", "slecht", "moeilijk", "lastig", "niet goed", "stom", "saai"];
+    // --- END: Merged file: constants.ts ---
+
+
+    // --- START: Merged file: learningGoals.ts ---
+    const LEARNING_GOALS = {
+      '1': {
+        'Cijferend vermenigvuldigen': 'Cijferend vermenigvuldigen bij sommen als 22 x 64 en 65 x 36.',
+        'Kommagetallen vermenigvuldigen': 'Hoofdrekenend vermenigvuldigen met kommagetallen bij sommen als 2,9 x 8,1 en 24 x 0,67 en daarbij de komma plaatsen o.b.v. een schatting.',
+        'Oppervlakte en inhoud': 'Oppervlakte van rechthoeken en driehoeken en inhoud van balkvormige figuren berekenen.',
+        'Korting berekenen': 'Met een gegeven kortingspercentage en oude prijs de nieuwe prijs uitrekenen en met de gegeven oude en nieuwe prijs het kortingspercentage uitrekenen.',
+        'Rekenen met procenten': 'Rekenen met procenten en het totaal berekenen a.d.h.v. een percentage.',
+      },
+      '2': {
+        'Breuken optellen en aftrekken': 'Ongelijknamige breuken optellen en aftrekken.',
+        'Delen met kommagetallen': 'Delen met kommagetallen bij sommen als 18,88 : 5,9 en daarbij de komma plaatsen o.b.v. een schatting.',
+        'Breuk met breuk vermenigvuldigen': 'Een breuk met een breuk vermenigvuldigen.',
+        'Kubieke maten en inhoudsmaten': 'Kubieke maten en inhoudsmaten omrekenen in toepassingssituaties.',
+      },
+      '3': {
+        'Getallen tot miljarden': 'Getallen tot in miljarden uitspreken en in cijfers schrijven, en getallen afronden volgens afrondregels.',
+        'Cijferend vermenigvuldigen': 'Cijferend vermenigvuldigen (herhaling).',
+        'Kolomsgewijs delen': '5819 : 23 kolomsgewijs delen in max. 3 stappen (herhaling).',
+        'Breuken delen': 'Breuken en gemengde getallen delen door een breuk.',
+        'Delen met kommagetallen': 'Delen met kommagetallen.',
+        'Schaal berekenen': 'Schaal berekenen en schaalnotaties gebruiken om lengtes om te rekenen.',
+        'Snelheid berekenen': 'Snelheden interpreteren en berekenen in toepassingssituaties.',
+      },
+      '4': {
+        'Gewicht en prijzen': 'Alle maten voor gewicht gebruiken bij herleidingen en dit toepassen bij verhoudingsopgaven met prijzen en gewichten.',
+      },
+      '5': {
+        'Samengestelde grootheden': 'Rekenen met samengestelde grootheden en dat gebruiken om hoeveelheden verhoudingsgewijs te vergelijken.',
+        'Diagrammen aflezen': 'Gegevens aflezen uit diagrammen, ermee rekenen, trends herkennen en verbanden leggen tussen diagrammen.',
+      },
+      '6': {
+        'Breuken (herhaling)': 'Ongelijknamige breuken optellen, aftrekken en vermenigvuldigen (herhaling).',
+        'Schaal, omtrek en oppervlakte': 'Rekenen met een schaallijn en met de schaalnotatie 1: xx en de omtrek en oppervlakte berekenen van rechthoekige figuren (herhaling).',
+      },
+      '7': {
+        'Getallen tot miljarden (herhaling)': 'Betekenis geven aan getallen tot in de miljarden (herhaling).',
+        'Inhoud berekenen': 'Het berekenen van de inhoud van balkvormige figuren met de inhoudsmaten dm³, cm³, m³ en liter.',
+      },
+      '8': {
+        'Hoofdrekenen met kommagetallen': 'Hoofdrekenen (+, -, x en :) met eenvoudige benoemde en onbenoemde kommagetallen (herhaling).',
+        'Staartdelen': 'Staartdelen met sommen als 5819 : 23 (oriëntatie).',
+        'Diagrammen en verbanden': 'Gegevens aflezen uit diagrammen, ermee rekenen, trends herkennen en verbanden leggen tussen diagrammen (herhaling).',
+        'Lijndiagrammen': 'Rekenen met gegevens in lijndiagrammen (herhaling).',
+      },
+      '9': {
+        'Hoofdrekenen kommagetallen (herhaling)': 'Hoofdrekenen (+, -, x en :) met eenvoudige benoemde en onbenoemde kommagetallen (herhaling).',
+        'Verbanden omtrek en grootte': 'Verbanden onderzoeken tussen het vergroten van de omtrek en de maten van vierkanten en cirkels.',
+        'Kompas gebruiken': 'Een kompas gebruiken.',
+      }
+    };
+    // --- END: Merged file: learningGoals.ts ---
+
+
+    // --- START: Merged file: services/geminiService.ts ---
+    const summarizeConversation = async (conversation, learningGoal) => {
+      if (!process.env.API_KEY) {
+        throw new Error("API_KEY is not set in environment variables.");
+      }
+      
+      const ai = new GoogleGenAI({ apiKey: process.env.API_KEY });
+
+      const formattedConversation = conversation
+        .map(msg => `${msg.sender === Sender.Bot ? 'Coach' : 'Leerling'}: ${msg.text}`)
+        .join('\n');
+        
+      const goalText = learningGoal ? `Het specifieke lesdoel was: "${learningGoal}".` : '';
+
+      const prompt = `Je bent een coach voor een leerling uit groep 8. Maak een gestructureerd overzicht van het volgende reflectiegesprek over een rekenles. Gebruik geen lopende tekst, maar presenteer de antwoorden van de leerling onder duidelijke kopjes in markdown. ${goalText} Gebruik een positieve en aanmoedigende toon. De structuur moet zijn:
+
+**Plan van aanpak (Feed-up):**
+- [Antwoord van de leerling over zijn/haar plan]
+
+**Terugblik op de les (Feedback):**
+- [Antwoord van de leerling over wat goed/lastig was]
+- [Antwoord van de leerling over de gekozen oplossing]
+
+**Actiepunten voor de volgende keer (Feed-forward):**
+- [Antwoord van de leerling over de aanpak voor de volgende keer]
+- [Antwoord van de leerling over wat hij/zij nog nodig heeft]
+
+Hier is het gesprek:
+
+${formattedConversation}
+
+Overzicht:`;
+
+      try {
+        const response = await ai.models.generateContent({
+            model: 'gemini-3-flash-preview',
+            contents: prompt
+        });
+
+        if (response.text) {
+            return response.text;
+        } else {
+            throw new Error("Geen tekst ontvangen van de API.");
+        }
+      } catch (error) {
+        console.error("Error calling Gemini API:", error);
+        throw new Error("Kon de samenvatting niet genereren.");
+      }
+    };
+    // --- END: Merged file: services/geminiService.ts ---
+
+
+    // --- START: Merged file: components/ChatMessage.tsx ---
+    const BotIcon = () => (
+        <div className="w-8 h-8 rounded-full bg-orange-500 flex items-center justify-center text-white font-bold text-lg shadow">
+            L
+        </div>
+    );
+
+    const UserIcon = () => (
+        <div className="w-8 h-8 rounded-full bg-purple-500 flex items-center justify-center text-white font-bold text-lg">
+            J
+        </div>
+    );
+
+    const ChatMessage = ({ message }) => {
+      const isBot = message.sender === Sender.Bot;
+
+      return (
+        <div className={`flex items-end gap-2 ${isBot ? 'justify-start' : 'justify-end'}`}>
+          {isBot && <BotIcon />}
+          <div
+            className={`max-w-xs md:max-w-md p-3 rounded-2xl shadow ${
+              isBot ? 'bg-white text-gray-800 rounded-bl-none' : 'bg-blue-500 text-white rounded-br-none'
+            }`}
+          >
+            <p className="text-sm break-words">{message.text}</p>
+          </div>
+          {!isBot && <UserIcon />}
+        </div>
+      );
+    };
+    // --- END: Merged file: components/ChatMessage.tsx ---
+
+
+    // --- START: Merged file: components/ChatInput.tsx ---
+    const ChatInput = ({ onSend }) => {
+      const [text, setText] = useState('');
+
+      const handleSubmit = (e) => {
+        e.preventDefault();
+        if (text.trim()) {
+          onSend(text.trim());
+          setText('');
+        }
+      };
+
+      return (
+        <form onSubmit={handleSubmit} className="flex items-center gap-2 p-2">
+          <input
+            type="text"
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            placeholder="Typ je antwoord hier..."
+            className="flex-1 w-full px-4 py-3 bg-gray-100 border-transparent rounded-full focus:outline-none focus:ring-2 focus:ring-blue-500"
+            autoFocus
+          />
+          <button
+            type="submit"
+            className="p-3 text-white bg-blue-500 rounded-full hover:bg-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 disabled:bg-gray-300"
+            disabled={!text.trim()}
+          >
+            <svg xmlns="http://www.w3.org/2000/svg" className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 12h14M12 5l7 7-7 7" />
+            </svg>
+          </button>
+        </form>
+      );
+    };
+    // --- END: Merged file: components/ChatInput.tsx ---
+
+
+    // --- START: Merged file: components/TypingIndicator.tsx ---
+    const TypingIndicator = () => {
+      return (
+        <div className="flex items-end gap-2 justify-start">
+          <BotIcon />
+          <div className="max-w-xs md:max-w-md p-3 rounded-2xl shadow bg-white text-gray-800 rounded-bl-none">
+            <div className="flex items-center justify-center space-x-1.5 h-5">
+              <div className="w-2 h-2 bg-gray-400 rounded-full animate-pulse [animation-delay:-0.3s]"></div>
+              <div className="w-2 h-2 bg-gray-400 rounded-full animate-pulse [animation-delay:-0.15s]"></div>
+              <div className="w-2 h-2 bg-gray-400 rounded-full animate-pulse"></div>
+            </div>
+          </div>
+        </div>
+      );
+    };
+    // --- END: Merged file: components/TypingIndicator.tsx ---
+
+
+    // --- START: Merged file: App.tsx ---
+    const SetupStage = {
+      AskingBlock: 0,
+      AskingTopic: 1,
+      ConfirmingGoal: 2,
+      Done: 3,
+    };
+
+    const App = () => {
+      const [conversation, setConversation] = useState([]);
+      const [isBotTyping, setIsBotTyping] = useState(false);
+      // Setup state
+      const [setupStage, setSetupStage] = useState(SetupStage.AskingBlock);
+      const [selectedBlock, setSelectedBlock] = useState(null);
+      const [learningGoal, setLearningGoal] = useState(null);
+      
+      // Reflection state
+      const [currentStage, setCurrentStage] = useState(ReflectionStage.FeedUp);
+      const [questionIndex, setQuestionIndex] = useState(0);
+      const [isAwaitingFollowUp, setIsAwaitingFollowUp] = useState(false);
+      const [followUpIndex, setFollowUpIndex] = useState(0);
+
+      // Summary state
+      const [isLoadingSummary, setIsLoadingSummary] = useState(false);
+      const [summary, setSummary] = useState('');
+      const [error, setError] = useState('');
+      const [isCopied, setIsCopied] = useState(false);
+
+      const messagesEndRef = useRef(null);
+
+      const scrollToBottom = () => {
+        messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+      };
+
+      useEffect(() => {
+        scrollToBottom();
+      }, [conversation, isBotTyping]);
+
+      const addBotMessage = useCallback((text, delay = 1000) => {
+        setIsBotTyping(true);
+        setTimeout(() => {
+            setIsBotTyping(false);
+            const newMessage = {
+                id: Date.now() + Math.random(),
+                sender: Sender.Bot,
+                text: text,
+            };
+            setConversation((prev) => [...prev, newMessage]);
+        }, delay);
+      }, []);
+
+      useEffect(() => {
+        addBotMessage('Hoi! Laten we samen terugkijken op de rekenles.', 0);
+        addBotMessage('In welk blok (1-9) heb je vandaag gewerkt?');
+      }, []);
+
+      const handleBlockSelection = (text) => {
+        const block = text.trim();
+        if (LEARNING_GOALS[block]) {
+          setSelectedBlock(block);
+          setSetupStage(SetupStage.AskingTopic);
+          const topics = LEARNING_GOALS[block];
+          const topicList = Object.keys(topics).map((topic, index) => `${index + 1}. ${topic}`).join('\n');
+          addBotMessage(`Super, blok ${block}. Welk onderwerp heb je behandeld? Antwoord met het nummer of de naam.\n${topicList}`);
+        } else {
+          addBotMessage('Sorry, dat blok ken ik niet. Probeer een getal van 1 tot 9.');
+        }
+      };
+
+      const handleTopicSelection = (text) => {
+        if (!selectedBlock) return;
+        const topics = LEARNING_GOALS[selectedBlock];
+        const topicKeys = Object.keys(topics);
+        
+        let foundGoal = null;
+        const inputAsNumber = parseInt(text.trim(), 10);
+
+        if (!isNaN(inputAsNumber) && inputAsNumber > 0 && inputAsNumber <= topicKeys.length) {
+          foundGoal = topics[topicKeys[inputAsNumber - 1]];
+        } else {
+          const foundKey = topicKeys.find(key => key.toLowerCase().includes(text.toLowerCase().trim()));
+          if (foundKey) {
+            foundGoal = topics[foundKey];
+          }
+        }
+
+        if (foundGoal) {
+          setLearningGoal(foundGoal);
+          setSetupStage(SetupStage.ConfirmingGoal);
+          addBotMessage(`Oké, het lesdoel was: "${foundGoal}". Klopt dat?`);
+        } else {
+          addBotMessage('Ik kon dat onderwerp niet vinden. Kun je het nog eens proberen?');
+        }
+      };
+
+      const handleGoalConfirmation = (text) => {
+        const confirmation = text.toLowerCase().trim();
+        if (['ja', 'klopt', 'jep', 'yep', 'zeker'].includes(confirmation)) {
+          setSetupStage(SetupStage.Done);
+          addBotMessage('Top! Dan kunnen we beginnen met de reflectie.');
+          addBotMessage(QUESTIONS[ReflectionStage.FeedUp][0]);
+        } else {
+          setSetupStage(SetupStage.AskingTopic);
+          const topics = LEARNING_GOALS[selectedBlock];
+          const topicList = Object.keys(topics).map((topic, index) => `${index + 1}. ${topic}`).join('\n');
+          addBotMessage(`Oké, geen probleem. Welk onderwerp was het dan wel? Kies opnieuw uit de lijst:\n${topicList}`);
+        }
+      };
+
+      const handleReflection = (text) => {
+        if (currentStage === ReflectionStage.Done) return;
+        
+        const hasNegativeKeyword = NEGATIVE_KEYWORDS.some(keyword => text.toLowerCase().includes(keyword));
+
+        if (hasNegativeKeyword && !isAwaitingFollowUp) {
+          setIsAwaitingFollowUp(true);
+          const question = FOLLOW_UP_QUESTIONS[followUpIndex % FOLLOW_UP_QUESTIONS.length];
+          setFollowUpIndex(prev => prev + 1);
+          addBotMessage(question);
+        } else {
+          setIsAwaitingFollowUp(false);
+          let nextQuestionIndex = questionIndex + 1;
+          let nextStage = currentStage;
+          
+          if (nextQuestionIndex >= QUESTIONS[currentStage].length) {
+            nextQuestionIndex = 0;
+            if (currentStage === ReflectionStage.FeedUp) nextStage = ReflectionStage.Feedback;
+            else if (currentStage === ReflectionStage.Feedback) nextStage = ReflectionStage.FeedForward;
+            else nextStage = ReflectionStage.Done;
+          }
+
+          if (nextStage !== ReflectionStage.Done) {
+            const nextQuestion = QUESTIONS[nextStage][nextQuestionIndex];
+            addBotMessage(nextQuestion);
+            setCurrentStage(nextStage);
+            setQuestionIndex(nextQuestionIndex);
+          } else {
+            setCurrentStage(ReflectionStage.Done);
+            addBotMessage('Super! Je hebt alle vragen beantwoord. Klik op de knop hieronder als je een overzicht wilt.');
+          }
+        }
+      };
+
+      const handleUserSubmit = (text) => {
+        const userMessage = { id: Date.now(), sender: Sender.User, text };
+        setConversation((prev) => [...prev, userMessage]);
+
+        switch (setupStage) {
+          case SetupStage.AskingBlock:
+            handleBlockSelection(text);
+            break;
+          case SetupStage.AskingTopic:
+            handleTopicSelection(text);
+            break;
+          case SetupStage.ConfirmingGoal:
+            handleGoalConfirmation(text);
+            break;
+          case SetupStage.Done:
+            handleReflection(text);
+            break;
+        }
+      };
+
+      const handleSummarize = async () => {
+        setIsLoadingSummary(true);
+        setError('');
+        setSummary('');
+        try {
+          const summaryText = await summarizeConversation(conversation, learningGoal);
+          setSummary(summaryText);
+        } catch (err) {
+          setError('Oeps, er ging iets mis met het maken van het overzicht. Probeer het later opnieuw.');
+          console.error(err);
+        } finally {
+          setIsLoadingSummary(false);
+        }
+      };
+
+      const handleCopy = () => {
+        if (summary) {
+          navigator.clipboard.writeText(summary).then(() => {
+            setIsCopied(true);
+            setTimeout(() => setIsCopied(false), 2000);
+          });
+        }
+      };
+
+      const handleRestart = () => {
+        setConversation([]);
+        setSetupStage(SetupStage.AskingBlock);
+        setSelectedBlock(null);
+        setLearningGoal(null);
+        setCurrentStage(ReflectionStage.FeedUp);
+        setQuestionIndex(0);
+        setIsAwaitingFollowUp(false);
+        setFollowUpIndex(0);
+        setIsLoadingSummary(false);
+        setSummary('');
+        setError('');
+        setIsCopied(false);
+        setIsBotTyping(false);
+        
+        addBotMessage('Hoi! Laten we samen terugkijken op de rekenles.', 0);
+        addBotMessage('In welk blok (1-9) heb je vandaag gewerkt?');
+      };
+
+      return (
+        <div className="flex flex-col h-screen bg-gradient-to-br from-blue-100 to-purple-100">
+          <header className="p-4 bg-white shadow-md">
+            <h1 className="text-xl font-bold text-center text-gray-800">
+              ✏️ Rekenles Reflectie
+            </h1>
+          </header>
+
+          <main className="flex-1 p-4 overflow-y-auto">
+            <div className="space-y-4">
+              {conversation.map((msg) => (
+                <ChatMessage key={msg.id} message={msg} />
+              ))}
+              {isBotTyping && <TypingIndicator />}
+              <div ref={messagesEndRef} />
+            </div>
+          </main>
+
+          {currentStage === ReflectionStage.Done && !summary && (
+            <div className="p-4 text-center">
+              <button
+                onClick={handleSummarize}
+                disabled={isLoadingSummary}
+                className="px-6 py-3 font-bold text-white bg-orange-500 rounded-full shadow-lg hover:bg-orange-600 focus:outline-none focus:ring-2 focus:ring-orange-500 focus:ring-offset-2 disabled:bg-gray-400 disabled:cursor-not-allowed transition-transform transform hover:scale-105"
+              >
+                {isLoadingSummary ? (
+                  <div className="flex items-center">
+                    <svg className="w-5 h-5 mr-3 -ml-1 text-white animate-spin" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                      <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+                      <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                    </svg>
+                    Overzicht maken...
+                  </div>
+                ) : (
+                  'Maak een overzicht!'
+                )}
+              </button>
+            </div>
+          )}
+          
+          {summary && (
+            <div className="p-4 bg-white border-t-2 border-gray-200">
+                <div className="p-4 bg-yellow-100 border-l-4 border-yellow-400 rounded-lg">
+                    <h3 className="text-lg font-bold text-yellow-800">Jouw Reflectie Overzicht</h3>
+                    <p className="mt-2 text-gray-700 whitespace-pre-wrap">{summary}</p>
+                    {error && <p className="mt-2 text-red-500">{error}</p>}
+                    <div className="flex justify-end items-center mt-4 gap-2">
+                        <button 
+                            onClick={handleRestart}
+                            className="px-4 py-2 text-sm font-semibold text-white bg-blue-500 rounded-md hover:bg-blue-600"
+                        >
+                            Nieuw gesprek
+                        </button>
+                        <button 
+                            onClick={handleCopy}
+                            className="px-4 py-2 text-sm font-semibold text-white bg-green-500 rounded-md hover:bg-green-600 disabled:bg-green-300"
+                        >
+                            {isCopied ? 'Gekopieerd!' : 'Kopieer naar klembord'}
+                        </button>
+                    </div>
+                </div>
+            </div>
+          )}
+
+
+          <footer className="p-2 bg-white border-t-2 border-gray-100">
+            {currentStage === ReflectionStage.Done ? (
+                <p className="text-sm text-center text-gray-500">Goed gedaan! Je reflectie is compleet.</p>
+            ) : (
+                 <ChatInput onSend={handleUserSubmit} />
+            )}
+          </footer>
+        </div>
+      );
+    };
+    // --- END: Merged file: App.tsx ---
+
+
+    // --- START: Merged file: index.tsx ---
+    const rootElement = document.getElementById('root');
+    if (!rootElement) {
+      throw new Error("Could not find root element to mount to");
+    }
+
+    const root = ReactDOM.createRoot(rootElement);
+    root.render(
+      <React.StrictMode>
+        <App />
+      </React.StrictMode>
+    );
+    // --- END: Merged file: index.tsx ---
+  </script>
+</body>
+</html>
